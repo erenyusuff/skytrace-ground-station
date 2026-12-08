@@ -1,24 +1,29 @@
 {
   "name": "skytrace-ground-station",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
-  "description": "Cross-platform ELRS/CRSF telemetry ground station",
+  "description": "Cross-platform ELRS/CRSF and MAVLink telemetry ground station",
   "license": "MIT",
   "type": "module",
   "main": "electron/main.cjs",
-  "engines": { "node": ">=22.12.0" },
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "scripts": {
     "dev": "vite --host 0.0.0.0",
+    "bridge": "node scripts/mavlink-bridge.mjs",
     "build": "tsc -b && vite build",
     "preview": "vite preview --host 0.0.0.0",
     "desktop:dev": "concurrently -k \"vite --host 127.0.0.1\" \"wait-on http://127.0.0.1:5173 && electron .\"",
     "desktop:build": "npm run build && electron-builder"
   },
   "dependencies": {
+    "@aircast-one/mavlink": "^3.1.0",
     "leaflet": "^1.9.4",
     "lucide-react": "^1.89.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "ws": "^8.23.1"
   },
   "devDependencies": {
     "@types/leaflet": "^1.9.15",
@@ -38,10 +43,22 @@
   "build": {
     "appId": "com.skytrace.groundstation",
     "productName": "Skytrace",
-    "directories": { "output": "release" },
-    "files": ["dist/**", "electron/**", "package.json"],
-    "mac": { "category": "public.app-category.utilities" },
-    "win": { "target": "nsis" },
-    "linux": { "target": "AppImage" }
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**",
+      "electron/**",
+      "package.json"
+    ],
+    "mac": {
+      "category": "public.app-category.utilities"
+    },
+    "win": {
+      "target": "nsis"
+    },
+    "linux": {
+      "target": "AppImage"
+    }
   }
 }

@@ -1,82 +1,80 @@
 # Skytrace Ground Station
 
-Modern, cross-platform **read-only** telemetry dashboard for ELRS/CRSF. The same React UI runs in Chrome/Edge with Web Serial and as a macOS, Windows, or Linux desktop app using Electron + `serialport`.
+ELRS/CRSF and MAVLink ground station for the browser and desktop. Telemetry is decoded locally. MAVLink control messages, parameter writes, and mission transfers are available only after an explicit vehicle connection and each state-changing action requires confirmation.
 
-> Status: usable early release. The interface, demo stream, CRSF decoder, web serial path, desktop serial path, and CSV export are implemented. A live flight-controller hookup has not been hardware-validated yet. Do not treat the UI as a flight-control or safety-critical system.
+## Features
 
-## What it does
-
-- Reads incoming CRSF frames from a USB UART adapter; it never transmits flight commands.
-- Decodes GPS, battery, link statistics, attitude, and flight-mode frames.
-- Shows a live map, position trail, link health, battery, attitude, and stream counters.
-- Simulates a flight path without hardware so you can explore the interface.
-- Records received telemetry in memory and exports it as CSV.
-- Runs as a web app or an Electron desktop app.
-
-The ELRS receiver normally communicates with a flight controller using CRSF. A ground station needs a separate serial tap/bridge from the flight-controller/receiver UART to the computer; this app does not connect to a DJI Neo or decode DJI video. CRSF telemetry is not a complete MAVLink stream, so this project intentionally focuses on values available in CRSF rather than claiming Mission Planner feature parity.
-
-## Requirements
-
-- Node.js 20 or newer and npm.
-- Web: current Chrome or Edge, served from localhost or HTTPS, plus a USB-to-UART adapter.
-- Desktop: macOS, Windows, or Linux, plus a USB-to-UART adapter.
-- Flight controller configured for ELRS/CRSF telemetry and a serial tap appropriate to your hardware.
+- CRSF over USB serial in Chrome/Edge and Electron.
+- ELRS TX Backpack Wi-Fi MAVLink over UDP port 14550 in Electron, with a local UDP-to-WebSocket bridge for the web app.
+- Raw ELRS MAVLink over a USB serial connection at 460800 baud.
+- ELRS MAVLink over the CRSF `0xAA` chunk envelope on a serial CRSF link, including MAVLink packet reassembly.
+- MAVLink v1/v2 parsing using generated ArduPilotMega dialect definitions, with decoded message fields available in the telemetry picker.
+- Vehicle profiles for ArduPilot and INAV, arbitrary numeric `MAV_CMD` through `COMMAND_LONG` or `COMMAND_INT`, confirmed command sending, ACK display, ArduPilot parameter list/read/write, and basic integer-waypoint mission upload/download/clear.
+- INAV 10+ MAVLink2 `TUNNEL` MSP console for basic MSP reads and expert custom requests. The INAV settings/CLI API is not exposed as MAVLink parameters; arbitrary MSP payloads require command-specific knowledge and every request is confirmed.
+- Developer mode with sensor/message field inspection, serial/system identifiers, CRC counts, round-trip latency in seconds, and a generic outgoing ArduPilotMega MAVLink message editor.
+- CRSF GPS, extended GPS, battery, link, attitude, flight mode, variometer, barometric altitude, airspeed, RPM, temperature, voltage groups, VTX, barometer, magnetometer, and home-position decoding. Unknown CRSF packets remain visible as raw hex fields.
+- Selectable dashboard cards, live map and trail, attitude and link panels, CSV export, and demo mode.
+- Local lifetime flight duration and energy history. MAVLink armed state starts/stops flight timing automatically; CRSF sessions can be started and ended manually. Energy is integrated from voltage × current samples; when current samples are unavailable, consumed mAh is used as an estimate.
+- Restrained light industrial interface with mobile layout.
 
 ## Run in WebStorm
 
-1. Open this folder in WebStorm.
-2. In the built-in terminal run `npm install`.
-3. Run `npm run dev` and open the printed localhost URL in Chrome or Edge.
-4. Use **Bağlan** to choose the serial adapter, or choose **Simülasyon modunda devam et**.
-
-In browser mode the browser asks you to pick a serial device each time. Browsers keep the port permission in the browser profile; the app does not save device credentials.
-
-## Run as desktop app
-
 ```sh
 npm install
-npm run desktop:dev
+npm run dev
 ```
 
-To package for the current OS:
+Open the printed address in Chrome or Edge. USB serial is available from localhost/HTTPS. MAVLink in the browser requires the local bridge in a second terminal:
 
 ```sh
+npm run bridge
+```
+
+The bridge listens on UDP `0.0.0.0:14550` and forwards received packets to the local web app at `127.0.0.1:8787`. It accepts only local WebSocket connections. Configure the Backpack/GCS to send to the computer's current Wi-Fi address and UDP port `14550`.
+
+## ELRS Backpack Wi-Fi
+
+1. Join the transmitter's `ExpressLRS TX Backpack` Wi-Fi from the computer's normal network settings. The usual default password is `expresslrs`; hardware/firmware may differ.
+2. On the radio, choose **Backpack → Telemetry → WiFi**. The MAVLink forwarding feature requires Backpack firmware 1.5.0 or newer.
+3. Set its ground-station UDP destination to the computer's address and port `14550`, then use **ELRS Backpack · MAVLink** in Skytrace.
+
+The computer joins the Backpack network at the operating-system level; Skytrace does not change Wi-Fi networks. Do not use the Backpack Wi-Fi option under Wi-Fi Connectivity when seeking telemetry forwarding: that option is for firmware update mode. If the transmitter is configured as a Wi-Fi station on a home network, use the computer's address on that same network.
+
+For the wired ELRS MAVLink option, connect the supported transmitter module to USB and select its serial device at `460800` baud. ELRS MAVLink uses MAVLink on this serial connection, while classic ELRS serial remains a separate CRSF telemetry option.
+
+## Desktop application
+
+```sh
+npm run desktop:dev
 npm run desktop:build
 ```
 
-Packaged artifacts are written to `release/`. Build each operating system on its matching runner/host. Serial adapters and native drivers vary by platform.
+Electron listens for MAVLink UDP directly on port `14550`. Packaged artifacts are written to `release/`. Build for each target operating system on a matching host.
 
-## Connection notes
+## Notes and limits
 
-- The default rate is 420000 baud. Some equipment uses 400000 or another configured CRSF rate; select the value matching the UART source.
-- Connect common ground and UART TX from the telemetry source to adapter RX. Avoid wiring the adapter's TX unless a future feature explicitly needs bidirectional configuration.
-- Check your FC/receiver documentation for electrical levels, UART routing, inversion, and whether telemetry is enabled. Use a proper 3.3V-compatible adapter; never connect RS-232 voltage levels directly to a flight controller.
-- The parser ignores unrecognized frames and validates CRC-8/DVB-S2 before decoding. CRC failures increment the error count.
-- The map uses OpenStreetMap tiles and needs an internet connection. Telemetry itself is processed locally in the app.
+- CRSF exposes the telemetry frames the flight controller sends to the radio; it is not equivalent to a full MAVLink stream. The classic CRSF serial profile remains receive-only.
+- MAVLink command support depends on the firmware. INAV implements a selected set of commands, has no MAVLink parameter API, and its mission support is partial; the MSP tunnel requires a MAVLink2-capable INAV target. The generic message editor can send messages that the vehicle may ignore or reject.
+- Mission tools currently cover waypoint-style mission items; they do not reproduce the full Mission Planner mission editor, fences, rally points, or every autopilot-specific workflow.
+- Browser applications cannot bind UDP sockets directly, so the web MAVLink mode requires `npm run bridge`. The desktop app does not.
+- Lifetime statistics are stored in this browser/app profile using local storage. Clearing app data resets them. Flight counts are based on MAVLink armed transitions or manual session start/stop for CRSF.
+- Wh values are estimates from the telemetry actually received. Accuracy depends on the FC's current/voltage sensors and update rate.
+- USB UART wiring, voltage levels, and flight-controller configuration vary. Verify the correct UART and 3.3V signal levels for your equipment.
+- The map uses OpenStreetMap tiles and needs internet access.
 
-## Data decoded
+## Development
 
-| CRSF frame | ID | Values |
-| --- | --- | --- |
-| GPS | `0x02` | Latitude, longitude, speed, heading, altitude, satellite count |
-| Battery sensor | `0x08` | Voltage, current, consumed mAh, remaining percent |
-| Link statistics | `0x14` | RSSI, link quality, SNR, reported TX power |
-| Attitude | `0x1E` | Roll, pitch, yaw |
-| Flight mode | `0x21` | Mode text |
-
-## Project layout
-
-```text
-electron/       desktop main process and safe serial bridge
-src/lib/        CRSF parser and cross-platform serial transport
-src/ui/         React dashboard and map
+```sh
+npm run build
 ```
 
 ## References
 
-- [ExpressLRS receiver serial protocol setup](https://www.expresslrs.org/quick-start/receivers/configuring-fc/)
-- [CRSF Working Group protocol repository](https://github.com/crsf-wg/crsf)
-- [TBS CRSF protocol specification](https://github.com/tbs-fpv/tbs-crsf-spec/blob/main/crsf.md)
+- [ExpressLRS MAVLink mode](https://www.expresslrs.org/software/mavlink/)
+- [ExpressLRS receiver serial setup](https://www.expresslrs.org/quick-start/receivers/configuring-fc/)
+- [CRSF protocol specification](https://github.com/tbs-fpv/tbs-crsf-spec/blob/main/crsf.md)
+- [MAVLink serialization guide](https://mavlink.io/en/guide/serialization.html)
+- [MAVLink parser package](https://github.com/aircast-one/aircast-mavlink)
 
 ## License
 
