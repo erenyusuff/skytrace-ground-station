@@ -3,8 +3,8 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import type { Telemetry } from '../lib/crsf';
 
-type Props = { telemetry: Telemetry; trail: [number, number][]; demo: boolean; centerToken: number };
-export default function FlightMap({ telemetry, trail, demo, centerToken }: Props) {
+type Props = { telemetry: Telemetry; trail: [number, number][]; demo: boolean; centerToken: number; language: 'tr' | 'en' };
+export default function FlightMap({ telemetry, trail, demo, centerToken, language }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
   const marker = useRef<L.Marker | null>(null);
@@ -37,9 +37,9 @@ export default function FlightMap({ telemetry, trail, demo, centerToken }: Props
     if (point) map.current.setView(point, Math.max(map.current.getZoom(), 15), { animate: true });
   }, [centerToken, trail, telemetry.latitude, telemetry.longitude]);
   return <div className="map-shell"><div className="map-canvas" ref={host} />
-    <div className="map-hud"><span className="hud-dot" />{demo ? 'SİMÜLASYON ROTASI' : 'CANLI KONUM'}<span className="hud-divider" />{telemetry.satellites ?? '—'} GNSS</div>
-    <button className="map-center" onClick={() => { const point = trail[trail.length - 1] ?? (telemetry.latitude !== undefined && telemetry.longitude !== undefined ? [telemetry.latitude, telemetry.longitude] as [number, number] : null); if (point) map.current?.setView(point, Math.max(map.current.getZoom(), 15), { animate: true }); }} title="Aracı haritada ortala">⌖ <span>ORTALA</span></button>
+    <div className="map-hud"><span className="hud-dot" />{demo ? language === 'tr' ? 'SİMÜLASYON ROTASI' : 'SIMULATED TRACK' : language === 'tr' ? 'CANLI KONUM' : 'LIVE POSITION'}<span className="hud-divider" />{telemetry.satellites ?? '—'} GNSS</div>
+    <button className="map-center" disabled={!trail.length && (telemetry.latitude === undefined || telemetry.longitude === undefined)} onClick={() => { const point = trail[trail.length - 1] ?? (telemetry.latitude !== undefined && telemetry.longitude !== undefined ? [telemetry.latitude, telemetry.longitude] as [number, number] : null); if (point) map.current?.setView(point, Math.max(map.current.getZoom(), 15), { animate: true }); }} title={language === 'tr' ? 'Aracı haritada ortala' : 'Center vehicle on map'}>⌖ <span>{language === 'tr' ? 'ORTALA' : 'CENTER'}</span></button>
     <div className="map-crosshair"><i /></div>
-    {!telemetry.latitude && <div className="map-empty"><span>⌖</span><b>Konum verisi bekleniyor</b><small>CRSF GPS çerçevesi geldiğinde harita burada ortalanır</small></div>}
+    {telemetry.latitude === undefined && <div className="map-empty"><span>⌖</span><b>{language === 'tr' ? 'Konum verisi bekleniyor' : 'Waiting for position data'}</b><small>{language === 'tr' ? 'CRSF GPS veya MAVLink konum verisi geldiğinde harita ortalanır.' : 'The map centers when CRSF GPS or MAVLink position data arrives.'}</small></div>}
   </div>;
 }
