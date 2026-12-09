@@ -31,17 +31,22 @@ export class TelemetryClient {
   private mavlinkDecoder?: (bytes: Uint8Array) => Array<Partial<Telemetry>>;
   private mavlinkChunks: { total: number; parts: Array<Uint8Array | undefined> } | undefined;
   private rawMavlinkSerial = false;
+  private rawInavConsole = false;
+  private consoleListeners = new Set<(text: string) => void>();
+  private consoleDecoder = new TextDecoder();
   private heartbeatTimer?: number;
   private pingTimer?: number;
   private pingSequence = 0;
 
   subscribe(fn: Listener) { this.listeners.add(fn); fn(this.state); return () => this.listeners.delete(fn); }
+  subscribeConsole(fn: (text: string) => void) { this.consoleListeners.add(fn); return () => this.consoleListeners.delete(fn); }
   onError(fn: (message: string) => void) { this.errorListeners.add(fn); return () => this.errorListeners.delete(fn); }
   private publish(patch?: Partial<Telemetry>) {
     this.state = { ...this.state, ...patch, fields: patch?.fields ? { ...this.state.fields, ...patch.fields } : this.state.fields, parameters: patch?.parameters ? { ...this.state.parameters, ...patch.parameters } : this.state.parameters, packets: this.state.packets + (patch ? 1 : 0), crcErrors: this.parser.crcErrors, lastFrameAt: Date.now() };
     for (const fn of this.listeners) fn(this.state);
   }
   private consume(bytes: Uint8Array) {
+    if (this.rawInavConsole) { const text = this.consoleDecoder.decode(bytes, { stream: true }); if (text) for (const fn of this.consoleListeners) fn(text); return; }
     if (this.rawMavlinkSerial) { this.consumeMavlink(bytes); return; }
     for (const frame of this.parser.push(bytes)) {
       if (frame.type === 0xaa) { this.consumeMavlinkChunk(frame.payload); continue; }
@@ -51,6 +56,13 @@ export class TelemetryClient {
   private consumeMavlink(bytes: Uint8Array) { if (this.mavlinkDecoder) for (const value of this.mavlinkDecoder(bytes)) this.publish(value); }
   async enableCrsfMavlink() { this.mavlinkDecoder = (await import('./mavlink')).decodeMavlink; this.mavlinkChunks = undefined; }
   async enableMavlinkSerial() { this.mavlinkDecoder = (await import('./mavlink')).decodeMavlink; this.rawMavlinkSerial = true; }
+  enableInavConsole() { this.rawMavlinkSerial = false; this.rawInavConsole = true; this.consoleDecoder = new TextDecoder(); }
+  async sendSerialText(text: string) {
+    const bytes = new TextEncoder().encode(text);
+    if (window.skytraceDesktop) return window.skytraceDesktop.writeSerial(btoa(String.fromCharCode(...bytes)));
+    if (this.port?.writable) { const writer = this.port.writable.getWriter(); try { await writer.write(bytes); } finally { writer.releaseLock(); } return true; }
+    throw new Error('INAV seri bağlantısı açık değil.');
+  }
   private consumeMavlinkChunk(payload: Uint8Array) {
     if (!this.mavlinkDecoder || payload.length < 2) return;
     const total = (payload[0] >> 4) & 0x0f; const current = payload[0] & 0x0f; const size = Math.min(payload[1], payload.length - 2);
@@ -129,6 +141,7 @@ export class TelemetryClient {
   async disconnect() {
     window.clearInterval(this.heartbeatTimer); window.clearInterval(this.pingTimer); this.heartbeatTimer = undefined; this.pingTimer = undefined;
     this.rawMavlinkSerial = false;
+    this.rawInavConsole = false;
     this.socket?.close(); this.socket = undefined;
     this.stopDesktopData?.(); this.stopDesktopError?.(); this.stopDesktopData = undefined; this.stopDesktopError = undefined;
     if (this.reader) { const current = this.reader; this.reader = undefined; try { await current.cancel(); } catch { /* stream already closed */ } current.releaseLock(); }

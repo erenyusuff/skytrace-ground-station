@@ -10,7 +10,7 @@ ELRS/CRSF and MAVLink ground station for the browser and desktop. Telemetry is d
 - ELRS MAVLink over the CRSF `0xAA` chunk envelope on a serial CRSF link, including MAVLink packet reassembly.
 - MAVLink v1/v2 parsing using generated ArduPilotMega dialect definitions, with decoded message fields available in the telemetry picker.
 - Vehicle profiles for ArduPilot and INAV, arbitrary numeric `MAV_CMD` through `COMMAND_LONG` or `COMMAND_INT`, confirmed command sending, ACK display, ArduPilot parameter list/read/write, and basic integer-waypoint mission upload/download/clear.
-- INAV 10+ MAVLink2 `TUNNEL` MSP console for basic MSP reads and expert custom requests. The INAV settings/CLI API is not exposed as MAVLink parameters; arbitrary MSP payloads require command-specific knowledge and every request is confirmed.
+- INAV 10+ MAVLink2 `TUNNEL` MSP console for supported links, plus a direct USB serial INAV CLI workspace for `get`, `set`, `diff all`, configuration dumps, and `save`. The CLI workspace enters INAV CLI with `#`, uses the FC's configured MSP baud rate (115200 by default), and confirms settings-changing commands. CLI settings vary by firmware/target; `save` stores changes and can reboot the FC.
 - Developer mode with sensor/message field inspection, serial/system identifiers, CRC counts, round-trip latency in seconds, and a generic outgoing ArduPilotMega MAVLink message editor.
 - CRSF GPS, extended GPS, battery, link, attitude, flight mode, variometer, barometric altitude, airspeed, RPM, temperature, voltage groups, VTX, barometer, magnetometer, and home-position decoding. Unknown CRSF packets remain visible as raw hex fields.
 - Selectable dashboard cards, live map and trail, attitude and link panels, CSV export, and demo mode.
@@ -54,7 +54,7 @@ Electron listens for MAVLink UDP directly on port `14550`. Packaged artifacts ar
 ## Notes and limits
 
 - CRSF exposes the telemetry frames the flight controller sends to the radio; it is not equivalent to a full MAVLink stream. The classic CRSF serial profile remains receive-only.
-- MAVLink command support depends on the firmware. INAV implements a selected set of commands, has no MAVLink parameter API, and its mission support is partial; the MSP tunnel requires a MAVLink2-capable INAV target. The generic message editor can send messages that the vehicle may ignore or reject.
+- MAVLink command support depends on the firmware. INAV implements a selected set of commands, has no MAVLink parameter API, and its mission support is partial; the MSP tunnel requires a MAVLink2-capable INAV target. Use direct USB CLI for broad INAV setting access. It exposes the firmware CLI rather than reproducing every native Configurator page or device-specific GUI; the generic message editor can send messages that the vehicle may ignore or reject.
 - Mission tools currently cover waypoint-style mission items; they do not reproduce the full Mission Planner mission editor, fences, rally points, or every autopilot-specific workflow.
 - Browser applications cannot bind UDP sockets directly, so the web MAVLink mode requires `npm run bridge`. The desktop app does not.
 - Lifetime statistics are stored in this browser/app profile using local storage. Clearing app data resets them. Flight counts are based on MAVLink armed transitions or manual session start/stop for CRSF.
